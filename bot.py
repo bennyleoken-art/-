@@ -88,6 +88,7 @@ _HELP = (
     "!pc key ctrl+c      キー / ショートカット送信(例 enter, win+d)\n"
     "!pc live [秒]       画面を一定間隔で更新表示(既定2秒)\n"
     "!pc stop            ライブ表示を止める\n"
+    "!pc whoami          自分の Discord ユーザー ID を表示(設定用)\n"
     "!pc help            このヘルプ\n"
     "```\n"
     "座標は画像の赤い目盛り(100px ごと)を読んで指定する。"
@@ -129,6 +130,14 @@ async def on_message(message: discord.Message) -> None:
 # --- 遠隔操作の実装 -----------------------------------------------------------
 
 async def _handle_remote(message: discord.Message) -> None:
+    # whoami はオーナー認証の前に処理する。OWNER_IDS を設定するには自分の
+    # ユーザー ID が必要で、それを Bot 自身から知れるようにするため
+    # (PC 操作は一切しないので未登録でも安全に許可する)。
+    parts0 = message.content.strip().split()
+    if len(parts0) > 1 and parts0[1].lower() in ("whoami", "id"):
+        await _send_whoami(message)
+        return
+
     # オーナー認証: 登録された自分以外は一切実行させない
     if not OWNER_IDS:
         await message.channel.send(
@@ -193,6 +202,21 @@ async def _handle_remote(message: discord.Message) -> None:
         await message.channel.send(f"⚠️ {exc}")
     except (ValueError, IndexError) as exc:
         await message.channel.send(f"⚠️ 引数がおかしい: {exc}\n`!pc help` 参照")
+
+
+async def _send_whoami(message: discord.Message) -> None:
+    """呼び出した本人の Discord ユーザー ID を返す。OWNER_IDS 設定の補助。"""
+    uid = message.author.id
+    if uid in OWNER_IDS:
+        state = "✅ 既にオーナー登録済み。そのまま `!pc` が使える。"
+    elif not OWNER_IDS:
+        state = ("まだ OWNER_IDS は未設定。`.env` に "
+                 f"`OWNER_IDS={uid}` を書いて Bot を再起動すれば有効化できる。")
+    else:
+        state = ("この ID はオーナー未登録。自分の PC で使うなら `.env` の "
+                 f"`OWNER_IDS` にこの ID を足して Bot を再起動する。")
+    await message.channel.send(
+        f"🪪 あなたの Discord ユーザー ID: `{uid}`\n{state}")
 
 
 def _xy(args: list[str], i: int) -> tuple[int, int]:
